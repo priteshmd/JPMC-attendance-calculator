@@ -1,0 +1,1567 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JPMC Hybrid 80% Attendance Calculator & Simulator</title>
+  <style>
+    /* =====================================================================
+       DESIGN TOKENS & RESET (Zero external dependencies / CDNs)
+       ===================================================================== */
+    :root {
+      --bg-page: #f5f4f1;
+      --bg-surface: #ffffff;
+      --bg-subtle: #f9f8f6;
+      --border-light: #e5e2dc;
+      --border-med: #d1cdc5;
+      --text-primary: #1a1d1f;
+      --text-secondary: #525860;
+      --text-muted: #7c838a;
+
+      --brand-green: #1b5e35;
+      --brand-green-hover: #144728;
+      --brand-green-soft: #e9f4ed;
+
+      /* Status Palette inspired by My Attendance */
+      --status-O-bg: #84b094;
+      --status-O-border: #6b997c;
+      --status-O-text: #0c2b18;
+
+      --status-B-bg: #6ba8a9;
+      --status-B-border: #528f90;
+      --status-B-text: #0b2b2c;
+
+      --status-A-bg: #a395bd;
+      --status-A-border: #8a79a8;
+      --status-A-text: #1f1633;
+
+      --status-E-bg: #fef3c7;
+      --status-E-border: #d97706;
+      --status-E-text: #92400e;
+
+      --status-R-bg: #d9b8b8;
+      --status-R-border: #c29898;
+      --status-R-text: #4a1c1c;
+
+      --ok-color: #15803d;
+      --ok-bg: #dcfce7;
+      --warn-color: #b45309;
+      --warn-bg: #fef3c7;
+      --bad-color: #b91c1c;
+      --bad-bg: #fee2e2;
+
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.05), 0 1px 2px rgba(0, 0, 0, 0.03);
+      --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.07);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background-color: var(--bg-page);
+      color: var(--text-primary);
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+      min-height: 100vh;
+    }
+
+    button, input {
+      font-family: inherit;
+    }
+
+    /* =====================================================================
+       HEADER
+       ===================================================================== */
+    .app-header {
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border-light);
+      position: sticky;
+      top: 0;
+      z-index: 40;
+    }
+
+    .header-inner {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 0 20px;
+      height: 62px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .brand-logo {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      background: var(--brand-green);
+      color: #fff;
+      font-weight: 700;
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      letter-spacing: 0.03em;
+    }
+
+    .brand-title {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .brand-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .header-meta {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .date-pill {
+      font-size: 12px;
+      font-weight: 600;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-light);
+      color: var(--text-secondary);
+      padding: 5px 11px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .avatar {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      background: #e2dfd9;
+      color: #374151;
+      font-size: 12px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* =====================================================================
+       MAIN TWO-COLUMN LAYOUT (Content + Sticky Right Projections Sidebar)
+       ===================================================================== */
+    .app-container {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 20px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 360px;
+      gap: 20px;
+      align-items: start;
+    }
+
+    .main-column {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      min-width: 0;
+    }
+
+    .card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+      padding: 18px 20px;
+    }
+
+    /* =====================================================================
+       SUMMARY CARD (Gauge + Breakdown Stats)
+       ===================================================================== */
+    .summary-grid {
+      display: grid;
+      grid-template-columns: 260px minmax(0, 1fr);
+      gap: 20px;
+      align-items: center;
+    }
+
+    .gauge-panel {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      padding-right: 16px;
+      border-right: 1px solid var(--border-light);
+    }
+
+    .gauge-wrap {
+      position: relative;
+      width: 164px;
+      height: 164px;
+      margin: 10px 0 8px;
+    }
+
+    .gauge-svg {
+      width: 100%;
+      height: 100%;
+      transform: rotate(-90deg);
+    }
+
+    .gauge-progress {
+      transition: stroke-dashoffset 0.45s cubic-bezier(0.4, 0, 0.2, 1), stroke 0.25s ease;
+    }
+
+    .gauge-center {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .gauge-pct {
+      font-size: 36px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      line-height: 1.05;
+      color: var(--text-primary);
+    }
+
+    .gauge-exact {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+
+    .badge-ok {
+      background: var(--ok-bg);
+      color: var(--ok-color);
+      border: 1px solid #bbf7d0;
+    }
+
+    .badge-warn {
+      background: var(--warn-bg);
+      color: var(--warn-color);
+      border: 1px solid #fde68a;
+    }
+
+    .badge-bad {
+      background: var(--bad-bg);
+      color: var(--bad-color);
+      border: 1px solid #fecaca;
+    }
+
+    .model-label {
+      font-size: 13px;
+      font-weight: 700;
+      margin-top: 4px;
+    }
+
+    .summary-right {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    .summary-top-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .window-info h2 {
+      font-size: 16px;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+
+    .window-meta {
+      font-size: 12px;
+      color: var(--text-secondary);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 14px;
+    }
+
+    .formula-pill {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 11.5px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-light);
+      padding: 2px 7px;
+      border-radius: 6px;
+      color: var(--text-primary);
+    }
+
+    .buffer-box {
+      padding: 10px 14px;
+      border-radius: var(--radius-md);
+      font-size: 12.5px;
+      border: 1px solid transparent;
+      max-width: 300px;
+    }
+
+    .buffer-box strong {
+      display: block;
+      font-size: 13.5px;
+      margin-top: 2px;
+    }
+
+    /* Live Counts Grid */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .stat-tile {
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-md);
+      padding: 10px;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+
+    .v-track {
+      width: 6px;
+      height: 40px;
+      background: #e5e7eb;
+      border-radius: 999px;
+      overflow: hidden;
+      display: flex;
+      align-items: flex-end;
+      flex-shrink: 0;
+    }
+
+    .v-fill {
+      width: 100%;
+      border-radius: 999px;
+      transition: height 0.3s ease;
+    }
+
+    .stat-val {
+      font-size: 20px;
+      font-weight: 800;
+      line-height: 1.1;
+      color: var(--text-primary);
+    }
+
+    .stat-lbl {
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      line-height: 1.2;
+      margin-top: 2px;
+    }
+
+    /* =====================================================================
+       CONTROLS & PAINT BRUSH TOOLBAR
+       ===================================================================== */
+    .controls-section {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .controls-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .control-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .control-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+    }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .date-input {
+      border: 1px solid var(--border-med);
+      background: var(--bg-subtle);
+      color: var(--text-primary);
+      border-radius: var(--radius-sm);
+      padding: 7px 10px;
+      font-size: 13px;
+      font-weight: 600;
+      outline: none;
+    }
+
+    .date-input:focus {
+      border-color: var(--brand-green);
+      box-shadow: 0 0 0 2px rgba(27, 94, 53, 0.16);
+    }
+
+    .btn {
+      border: 1px solid var(--border-med);
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      border-radius: var(--radius-sm);
+      padding: 7px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease, transform 0.1s ease, box-shadow 0.15s ease;
+    }
+
+    .btn:hover {
+      background: var(--bg-subtle);
+    }
+
+    .btn:active {
+      transform: scale(0.97);
+    }
+
+    .btn-primary {
+      background: var(--brand-green);
+      border-color: var(--brand-green);
+      color: #ffffff;
+    }
+
+    .btn-primary:hover {
+      background: var(--brand-green-hover);
+    }
+
+    .btn-dark {
+      background: #272a2e;
+      border-color: #272a2e;
+      color: #ffffff;
+    }
+
+    .btn-dark:hover {
+      background: #17191c;
+    }
+
+    /* Segmented toggle for future default assumption */
+    .segmented {
+      display: inline-flex;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-med);
+      border-radius: var(--radius-sm);
+      padding: 2px;
+    }
+
+    .seg-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .seg-btn.active {
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+    }
+
+    /* Paint Brush Buttons */
+    .brush-btn {
+      border-radius: var(--radius-sm);
+      padding: 6px 11px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.12s ease, box-shadow 0.12s ease;
+    }
+
+    .brush-btn.active {
+      box-shadow: 0 0 0 2px #1a1d1f;
+      transform: translateY(-1px);
+    }
+
+    .status-O { background: var(--status-O-bg); border: 1px solid var(--status-O-border); color: var(--status-O-text); }
+    .status-B { background: var(--status-B-bg); border: 1px solid var(--status-B-border); color: var(--status-B-text); }
+    .status-A { background: var(--status-A-bg); border: 1px solid var(--status-A-border); color: var(--status-A-text); }
+    .status-E { background: var(--status-E-bg); border: 2px dashed var(--status-E-border); color: var(--status-E-text); }
+    .status-R { background: var(--status-R-bg); border: 1px solid var(--status-R-border); color: var(--status-R-text); }
+
+    .divider {
+      height: 1px;
+      background: var(--border-light);
+      width: 100%;
+    }
+
+    /* =====================================================================
+       CALENDAR GRID (Sep 2026 – Mar 2027)
+       ===================================================================== */
+    .cal-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .cal-header h2 {
+      font-size: 16px;
+      font-weight: 700;
+    }
+
+    .cal-header p {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .legend-swatch {
+      width: 12px;
+      height: 12px;
+      border-radius: 3px;
+      display: inline-block;
+    }
+
+    .calendars-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(238px, 1fr));
+      gap: 14px;
+    }
+
+    .month-card {
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-md);
+      padding: 12px;
+    }
+
+    .month-title {
+      font-size: 13.5px;
+      font-weight: 700;
+      text-align: center;
+      margin-bottom: 8px;
+      color: var(--text-primary);
+    }
+
+    .dow-row, .days-grid {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 4px;
+    }
+
+    .dow-cell {
+      text-align: center;
+      font-size: 10.5px;
+      font-weight: 700;
+      color: var(--text-muted);
+      padding-bottom: 3px;
+    }
+
+    .day-cell {
+      height: 31px;
+      border-radius: 6px;
+      font-size: 11.5px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      user-select: none;
+      position: relative;
+      transition: transform 0.1s ease, opacity 0.2s ease, box-shadow 0.12s ease;
+    }
+
+    .day-cell:hover:not(.weekend-cell) {
+      transform: translateY(-1px);
+      box-shadow: 0 2px 5px rgba(0, 0, 0, 0.12);
+    }
+
+    .weekend-cell {
+      background: transparent;
+      border: none;
+      color: #a6aab0;
+      font-weight: 500;
+      cursor: default;
+    }
+
+    .outside-window {
+      opacity: 0.34;
+    }
+
+    .in-window {
+      opacity: 1;
+    }
+
+    .target-ring {
+      box-shadow: 0 0 0 2px #111827, 0 0 0 4px rgba(17, 24, 39, 0.2);
+      z-index: 5;
+    }
+
+    /* Subtle dot on unedited future days using default assumption */
+    .future-default-dot::after {
+      content: "";
+      position: absolute;
+      bottom: 2px;
+      right: 2px;
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+      background: rgba(0, 0, 0, 0.35);
+    }
+
+    /* =====================================================================
+       STICKY RIGHT-HAND SIDEBAR: 3-Month Weekly Projections
+       ===================================================================== */
+    .sidebar {
+      position: sticky;
+      top: 82px;
+      max-height: calc(100vh - 102px);
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+      overflow: hidden;
+    }
+
+    .sidebar-header {
+      padding: 15px 16px 12px;
+      border-bottom: 1px solid var(--border-light);
+      background: var(--bg-surface);
+    }
+
+    .sidebar-title-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .sidebar-title {
+      font-size: 14.5px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .sidebar-pill {
+      font-size: 10.5px;
+      font-weight: 700;
+      color: var(--text-secondary);
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-light);
+      padding: 2px 7px;
+      border-radius: 999px;
+    }
+
+    .sidebar-sub {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      margin-top: 3px;
+    }
+
+    .proj-legend {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 8px;
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+
+    .proj-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      display: inline-block;
+      margin-right: 3px;
+    }
+
+    .projections-list {
+      overflow-y: auto;
+      padding: 8px 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .proj-row {
+      width: 100%;
+      text-align: left;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-light);
+      border-radius: 10px;
+      padding: 9px 11px;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+
+    .proj-row:hover {
+      background: #f0eee9;
+      border-color: var(--border-med);
+    }
+
+    .proj-row.active-week {
+      background: var(--brand-green-soft);
+      border-color: var(--brand-green);
+      box-shadow: 0 0 0 1px var(--brand-green);
+    }
+
+    .proj-top {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 5px;
+    }
+
+    .proj-week-label {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .proj-week-dates {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--text-muted);
+      margin-left: 4px;
+    }
+
+    .proj-pct {
+      font-size: 14px;
+      font-weight: 800;
+      letter-spacing: -0.01em;
+    }
+
+    .proj-mid {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--text-secondary);
+      margin-bottom: 6px;
+    }
+
+    .delta-pill {
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+
+    .delta-up { background: #dcfce7; color: #166534; }
+    .delta-down { background: #fee2e2; color: #991b1b; }
+    .delta-flat { background: #e5e7eb; color: #4b5563; }
+
+    /* Horizontal Progress Bar with 80% vertical threshold marker */
+    .h-bar-track {
+      position: relative;
+      height: 8px;
+      width: 100%;
+      background: #e5e3de;
+      border-radius: 999px;
+      overflow: visible;
+    }
+
+    .h-bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.3s ease, background-color 0.25s ease;
+    }
+
+    .threshold-marker {
+      position: absolute;
+      left: 80%;
+      top: -3px;
+      bottom: -3px;
+      width: 2px;
+      background: #1f2937;
+      border-radius: 1px;
+      z-index: 2;
+    }
+
+    .color-ok { color: var(--ok-color); }
+    .fill-ok { background-color: #16a34a; }
+    .color-warn { color: var(--warn-color); }
+    .fill-warn { background-color: #d97706; }
+    .color-bad { color: var(--bad-color); }
+    .fill-bad { background-color: #dc2626; }
+
+    /* =====================================================================
+       TOAST NOTIFICATION
+       ===================================================================== */
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      z-index: 60;
+      background: #1a1d1f;
+      color: #ffffff;
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-size: 12.5px;
+      font-weight: 600;
+      box-shadow: var(--shadow-md);
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(10px);
+      transition: all 0.2s ease;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* =====================================================================
+       RESPONSIVE BREAKPOINTS
+       ===================================================================== */
+    @media (max-width: 1120px) {
+      .app-container {
+        grid-template-columns: 1fr;
+      }
+      .sidebar {
+        position: static;
+        max-height: none;
+      }
+    }
+
+    @media (max-width: 820px) {
+      .summary-grid {
+        grid-template-columns: 1fr;
+      }
+      .gauge-panel {
+        border-right: none;
+        border-bottom: 1px solid var(--border-light);
+        padding-right: 0;
+        padding-bottom: 14px;
+      }
+      .stats-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 520px) {
+      .app-container {
+        padding: 12px;
+      }
+      .stats-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .brand-sub {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- Header -->
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-logo">MA</div>
+        <div>
+          <div class="brand-title">Attendance &amp; Time Away Simulator</div>
+          <div class="brand-sub">JPMorganChase Hybrid 80% · Rolling 12-Week Window (60 Eligible Weekdays)</div>
+        </div>
+      </div>
+      <div class="header-meta">
+        <span class="date-pill">Today: Mon, Dec 21, 2026</span>
+        <div class="avatar">DD</div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="app-container">
+    <!-- Left / Primary Column -->
+    <div class="main-column">
+      <!-- Summary Card -->
+      <section class="card summary-grid">
+        <div class="gauge-panel">
+          <span id="status-badge" class="status-badge badge-ok">Greater Than Or Equal To Model</span>
+          <div class="gauge-wrap">
+            <svg class="gauge-svg" viewBox="0 0 120 120" aria-label="Attendance percentage gauge">
+              <circle cx="60" cy="60" r="50" fill="none" stroke="#eceae6" stroke-width="11" />
+              <circle
+                id="gauge-progress"
+                class="gauge-progress"
+                cx="60" cy="60" r="50"
+                fill="none"
+                stroke="#1b5e35"
+                stroke-width="11"
+                stroke-linecap="round"
+                stroke-dasharray="314.159"
+                stroke-dashoffset="52.36"
+              />
+            </svg>
+            <div class="gauge-center">
+              <span id="gauge-pct" class="gauge-pct">83%</span>
+              <span id="gauge-exact" class="gauge-exact">83.3% exact</span>
+            </div>
+          </div>
+          <div id="model-label" class="model-label" style="color: var(--ok-color);">
+            Compliant (≥ 80% Hybrid)
+          </div>
+        </div>
+
+        <div class="summary-right">
+          <div class="summary-top-row">
+            <div class="window-info">
+              <h2>Rolling 12-Week Breakdown</h2>
+              <div class="window-meta">
+                <span><strong>Window:</strong> <span id="window-range">21-Sep-26 to 11-Dec-26</span></span>
+                <span><strong>Formula:</strong> <span id="formula-text" class="formula-pill">(41 + 0 + 9) / 60 = 83.3%</span></span>
+              </div>
+            </div>
+            <div id="buffer-box" class="buffer-box badge-ok">
+              <span>WFH Buffer in This Window</span>
+              <strong id="buffer-text">2 more WFH days available</strong>
+            </div>
+          </div>
+
+          <div class="stats-grid">
+            <div class="stat-tile">
+              <div class="v-track"><div id="bar-O" class="v-fill" style="background: var(--status-O-bg); height: 68%;"></div></div>
+              <div><div id="count-O" class="stat-val">41</div><div class="stat-lbl">In Office</div></div>
+            </div>
+            <div class="stat-tile">
+              <div class="v-track"><div id="bar-B" class="v-fill" style="background: var(--status-B-bg); height: 0%;"></div></div>
+              <div><div id="count-B" class="stat-val">0</div><div class="stat-lbl">Bank Business</div></div>
+            </div>
+            <div class="stat-tile">
+              <div class="v-track"><div id="bar-A" class="v-fill" style="background: var(--status-A-bg); height: 15%;"></div></div>
+              <div><div id="count-A" class="stat-val">9</div><div class="stat-lbl">Time Away</div></div>
+            </div>
+            <div class="stat-tile">
+              <div class="v-track"><div id="bar-E" class="v-fill" style="background: var(--status-E-border); height: 0%;"></div></div>
+              <div><div id="count-E" class="stat-val">0</div><div class="stat-lbl">Excluded WFH</div></div>
+            </div>
+            <div class="stat-tile">
+              <div class="v-track"><div id="bar-R" class="v-fill" style="background: var(--status-R-border); height: 17%;"></div></div>
+              <div><div id="count-R" class="stat-val">10</div><div class="stat-lbl">Remote / WFH</div></div>
+            </div>
+            <div class="stat-tile">
+              <div class="v-track"><div id="bar-elig" class="v-fill" style="background: var(--brand-green); height: 100%;"></div></div>
+              <div><div id="count-elig" class="stat-val">60</div><div class="stat-lbl">Eligible Days</div></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Controls & Paint Brush Toolbar -->
+      <section class="card controls-section">
+        <div class="controls-row">
+          <div class="control-group">
+            <label class="control-label" for="target-date-input">Target Date (As Of)</label>
+            <div class="btn-row">
+              <input type="date" id="target-date-input" class="date-input" min="2026-12-11" max="2027-03-19" value="2026-12-11" />
+              <button type="button" class="btn" onclick="setTargetDate('2026-12-11')">Dec 11</button>
+              <button type="button" class="btn" onclick="setTargetDate('2026-12-28')">Mon Dec 28</button>
+              <button type="button" class="btn" onclick="setTargetDate('2027-01-08')">Jan 8</button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <span class="control-label">Unedited Future Weekdays (Dec 14+)</span>
+            <div class="segmented" role="group" aria-label="Future default assumption">
+              <button type="button" id="assume-O-btn" class="seg-btn active" onclick="setFutureDefault('O')">Assume In Office</button>
+              <button type="button" id="assume-R-btn" class="seg-btn" onclick="setFutureDefault('R')">Assume Remote/WFH</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="controls-row">
+          <div class="control-group">
+            <span class="control-label">Quick Future Scenarios</span>
+            <div class="btn-row">
+              <button type="button" class="btn btn-primary" onclick="scenarioWfhTodayPlus4Office()">
+                WFH Today (Dec 21) + 4 Days Office
+              </button>
+              <button type="button" class="btn btn-dark" onclick="scenarioNextWeekAllWfh()">
+                Mark Next Week All WFH
+              </button>
+              <button type="button" class="btn" onclick="resetToSnapshot()">
+                Reset to Snapshot
+              </button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <span class="control-label">Paint Brush (Click Any Mon–Fri)</span>
+            <div class="btn-row" id="brush-toolbar">
+              <button type="button" class="brush-btn btn active" data-brush="CYCLE">Cycle</button>
+              <button type="button" class="brush-btn status-O" data-brush="O">In Office</button>
+              <button type="button" class="brush-btn status-B" data-brush="B">Bank Business</button>
+              <button type="button" class="brush-btn status-A" data-brush="A">Time Away</button>
+              <button type="button" class="brush-btn status-E" data-brush="E">Excluded WFH</button>
+              <button type="button" class="brush-btn status-R" data-brush="R">Remote/WFH</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Calendar Grid (Sep 2026 – Mar 2027) -->
+      <section class="card">
+        <div class="cal-header">
+          <div>
+            <h2>Interactive Attendance Calendar (Sep 2026 – Mar 2027)</h2>
+            <p>Full-opacity cells are inside the active 60-weekday rolling window. Small dot = unedited future default.</p>
+          </div>
+          <div class="legend">
+            <span class="legend-item"><span class="legend-swatch status-O"></span>In Office</span>
+            <span class="legend-item"><span class="legend-swatch status-B"></span>Bank Business</span>
+            <span class="legend-item"><span class="legend-swatch status-A"></span>Time Away</span>
+            <span class="legend-item"><span class="legend-swatch status-E"></span>Excluded WFH</span>
+            <span class="legend-item"><span class="legend-swatch status-R"></span>Remote/WFH</span>
+          </div>
+        </div>
+        <div id="calendars-grid" class="calendars-grid"></div>
+      </section>
+    </div>
+
+    <!-- Sticky Right-Hand Sidebar: 3-Month Weekly Projections -->
+    <aside class="sidebar" aria-label="3-Month Weekly Projections">
+      <div class="sidebar-header">
+        <div class="sidebar-title-row">
+          <h2 class="sidebar-title">3-Month Weekly Projections</h2>
+          <span class="sidebar-pill">13 Mondays</span>
+        </div>
+        <p class="sidebar-sub">Each row is a <strong>Monday System Update</strong> showing the rolling 12-week window ending the <em>previous Friday</em>. Click any Monday to inspect.</p>
+        <div class="proj-legend">
+          <span><span class="proj-dot" style="background: #16a34a;"></span>&gt;83%</span>
+          <span><span class="proj-dot" style="background: #d97706;"></span>80%–83%</span>
+          <span><span class="proj-dot" style="background: #dc2626;"></span>&lt;80%</span>
+          <span style="margin-left: auto; color: var(--text-muted);">| 80% line</span>
+        </div>
+      </div>
+      <div id="projections-list" class="projections-list"></div>
+    </aside>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite">Updated</div>
+
+  <script>
+    /* =====================================================================
+       CONSTANTS & CONFIGURATION
+       ===================================================================== */
+    const CYCLE_ORDER = ['O', 'R', 'A', 'B', 'E'];
+    const LAST_LOGGED_DATE = '2026-12-11';
+
+    const STATUS_LABELS = {
+      O: 'In Office',
+      B: 'Bank Business',
+      A: 'Time Away (Sick/Holiday/Vacation)',
+      E: 'Excluded WFH (Approved)',
+      R: 'Remote / WFH'
+    };
+
+    const MONTH_DEFS = [
+      { year: 2026, month: 8,  name: 'September 2026' },
+      { year: 2026, month: 9,  name: 'October 2026' },
+      { year: 2026, month: 10, name: 'November 2026' },
+      { year: 2026, month: 11, name: 'December 2026' },
+      { year: 2027, month: 0,  name: 'January 2027' },
+      { year: 2027, month: 1,  name: 'February 2027' },
+      { year: 2027, month: 2,  name: 'March 2027' }
+    ];
+
+    // 13 Upcoming Monday System Updates: Mon, Dec 21, 2026 through Mon, Mar 15, 2027
+    // Each Monday refresh reflects the rolling 12-week (60-weekday) window ending the PREVIOUS Friday.
+    const PROJECTION_WEEKS = [
+      { label: 'Mon, Dec 21', windowEndLabel: 'Thru Fri Dec 18', monday: '2026-12-21', friday: '2026-12-18' },
+      { label: 'Mon, Dec 28', windowEndLabel: 'Thru Fri Dec 25', monday: '2026-12-28', friday: '2026-12-25' },
+      { label: 'Mon, Jan 4',  windowEndLabel: 'Thru Fri Jan 1',  monday: '2027-01-04', friday: '2027-01-01' },
+      { label: 'Mon, Jan 11', windowEndLabel: 'Thru Fri Jan 8',  monday: '2027-01-11', friday: '2027-01-08' },
+      { label: 'Mon, Jan 18', windowEndLabel: 'Thru Fri Jan 15', monday: '2027-01-18', friday: '2027-01-15' },
+      { label: 'Mon, Jan 25', windowEndLabel: 'Thru Fri Jan 22', monday: '2027-01-25', friday: '2027-01-22' },
+      { label: 'Mon, Feb 1',  windowEndLabel: 'Thru Fri Jan 29', monday: '2027-02-01', friday: '2027-01-29' },
+      { label: 'Mon, Feb 8',  windowEndLabel: 'Thru Fri Feb 5',  monday: '2027-02-08', friday: '2027-02-05' },
+      { label: 'Mon, Feb 15', windowEndLabel: 'Thru Fri Feb 12', monday: '2027-02-15', friday: '2027-02-12' },
+      { label: 'Mon, Feb 22', windowEndLabel: 'Thru Fri Feb 19', monday: '2027-02-22', friday: '2027-02-19' },
+      { label: 'Mon, Mar 1',  windowEndLabel: 'Thru Fri Feb 26', monday: '2027-03-01', friday: '2027-02-26' },
+      { label: 'Mon, Mar 8',  windowEndLabel: 'Thru Fri Mar 5',  monday: '2027-03-08', friday: '2027-03-05' },
+      { label: 'Mon, Mar 15', windowEndLabel: 'Thru Fri Mar 12', monday: '2027-03-15', friday: '2027-03-12' }
+    ];
+
+    /* =====================================================================
+       DATE HELPERS
+       ===================================================================== */
+    function toISO(date) {
+      const y = date.getFullYear();
+      const m = String(date.getMonth() + 1).padStart(2, '0');
+      const d = String(date.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function fromISO(iso) {
+      const [y, m, d] = iso.split('-').map(Number);
+      return new Date(y, m - 1, d);
+    }
+
+    function formatShortDate(iso) {
+      const dt = fromISO(iso);
+      const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      return `${String(dt.getDate()).padStart(2, '0')}-${months[dt.getMonth()]}-${String(dt.getFullYear()).slice(-2)}`;
+    }
+
+    function isWeekday(date) {
+      const d = date.getDay();
+      return d !== 0 && d !== 6;
+    }
+
+    /* =====================================================================
+       INITIAL HISTORICAL DATA (Sep 21, 2026 – Dec 11, 2026 = 60 Weekdays)
+       Totals as of Dec 11, 2026: 41 O, 0 B, 9 A, 0 E, 10 R => 50/60 = 83.3%
+       ===================================================================== */
+    function buildHistoricalSnapshot() {
+      const map = {};
+
+      // Sep 1–18 (outside Dec 11 window)
+      for (let d = 1; d <= 18; d++) {
+        const dt = new Date(2026, 8, d);
+        if (isWeekday(dt)) map[toISO(dt)] = 'O';
+      }
+
+      // Sep 21–30 (8 weekdays: 5 O, 2 A, 1 R)
+      map['2026-09-21'] = 'O';
+      map['2026-09-22'] = 'O';
+      map['2026-09-23'] = 'O';
+      map['2026-09-24'] = 'O';
+      map['2026-09-25'] = 'O';
+      map['2026-09-28'] = 'A';
+      map['2026-09-29'] = 'A';
+      map['2026-09-30'] = 'R';
+
+      // October 2026
+      const oct = {
+        1: 'A', 2: 'A',
+        5: 'A', 6: 'O', 7: 'O', 8: 'O', 9: 'O',
+        12: 'O', 13: 'O', 14: 'O', 15: 'R', 16: 'O',
+        19: 'O', 20: 'A', 21: 'A', 22: 'O', 23: 'R',
+        26: 'O', 27: 'O', 28: 'O', 29: 'O', 30: 'O'
+      };
+      for (const [d, s] of Object.entries(oct)) {
+        map[`2026-10-${String(d).padStart(2, '0')}`] = s;
+      }
+
+      // November 2026
+      const nov = {
+        2: 'O', 3: 'R', 4: 'O', 5: 'O', 6: 'O',
+        9: 'R', 10: 'R', 11: 'A', 12: 'O', 13: 'O',
+        16: 'O', 17: 'O', 18: 'O', 19: 'O', 20: 'O',
+        23: 'A', 24: 'R', 25: 'O', 26: 'O', 27: 'O',
+        30: 'R'
+      };
+      for (const [d, s] of Object.entries(nov)) {
+        map[`2026-11-${String(d).padStart(2, '0')}`] = s;
+      }
+
+      // December 2026 (logged through Dec 11)
+      const dec = {
+        1: 'O', 2: 'R', 3: 'R', 4: 'O',
+        7: 'O', 8: 'O', 9: 'O', 10: 'O', 11: 'O'
+      };
+      for (const [d, s] of Object.entries(dec)) {
+        map[`2026-12-${String(d).padStart(2, '0')}`] = s;
+      }
+
+      return map;
+    }
+
+    /* =====================================================================
+       APPLICATION STATE
+       ===================================================================== */
+    let explicitStatuses = buildHistoricalSnapshot();
+    let futureDefault = 'O'; // 'O' or 'R' for unedited dates after Dec 11, 2026
+    let currentTargetDate = LAST_LOGGED_DATE;
+    let activeBrush = 'CYCLE';
+
+    function getStatusForDate(iso) {
+      if (Object.prototype.hasOwnProperty.call(explicitStatuses, iso)) {
+        return explicitStatuses[iso];
+      }
+      return iso > LAST_LOGGED_DATE ? futureDefault : 'O';
+    }
+
+    function getRollingWindowDates(targetISO) {
+      let dt = fromISO(targetISO);
+      while (!isWeekday(dt)) {
+        dt.setDate(dt.getDate() - 1);
+      }
+      const dates = [];
+      while (dates.length < 60) {
+        if (isWeekday(dt)) {
+          dates.push(toISO(dt));
+        }
+        dt.setDate(dt.getDate() - 1);
+      }
+      dates.reverse();
+      return dates;
+    }
+
+    function computeStats(targetISO) {
+      const windowDates = getRollingWindowDates(targetISO);
+      const counts = { O: 0, B: 0, A: 0, E: 0, R: 0 };
+      for (const iso of windowDates) {
+        const st = getStatusForDate(iso);
+        counts[st] = (counts[st] || 0) + 1;
+      }
+      const eligible = windowDates.length - counts.E;
+      const numerator = counts.O + counts.B + counts.A;
+      const pct = eligible > 0 ? (numerator / eligible) * 100 : 100;
+      const minRequired = Math.ceil(0.8 * eligible);
+      const buffer = numerator - minRequired;
+      return {
+        windowDates,
+        start: windowDates[0],
+        end: windowDates[windowDates.length - 1],
+        counts,
+        eligible,
+        numerator,
+        pct,
+        buffer
+      };
+    }
+
+    /* =====================================================================
+       UI ACTIONS
+       ===================================================================== */
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 2500);
+    }
+
+    function setTargetDate(iso) {
+      currentTargetDate = iso;
+      document.getElementById('target-date-input').value = iso;
+      renderAll();
+    }
+
+    function setFutureDefault(val) {
+      futureDefault = val;
+      document.getElementById('assume-O-btn').classList.toggle('active', val === 'O');
+      document.getElementById('assume-R-btn').classList.toggle('active', val === 'R');
+      renderAll();
+      showToast(val === 'O' ? 'Unedited future weekdays set to In Office' : 'Unedited future weekdays set to Remote/WFH');
+    }
+
+    function handleDayClick(iso) {
+      if (activeBrush === 'CYCLE') {
+        const current = getStatusForDate(iso);
+        const next = CYCLE_ORDER[(CYCLE_ORDER.indexOf(current) + 1) % CYCLE_ORDER.length];
+        explicitStatuses[iso] = next;
+      } else {
+        explicitStatuses[iso] = activeBrush;
+      }
+      renderAll();
+    }
+
+    function scenarioWfhTodayPlus4Office() {
+      explicitStatuses['2026-12-21'] = 'R';
+      explicitStatuses['2026-12-22'] = 'O';
+      explicitStatuses['2026-12-23'] = 'O';
+      explicitStatuses['2026-12-24'] = 'O';
+      explicitStatuses['2026-12-25'] = 'O';
+      setTargetDate('2026-12-28');
+      showToast('Simulated: WFH Mon Dec 21 + 4 days Office → Viewing Mon Dec 28');
+    }
+
+    function scenarioNextWeekAllWfh() {
+      ['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01'].forEach((iso) => {
+        explicitStatuses[iso] = 'R';
+      });
+      setTargetDate('2027-01-04');
+      showToast('Marked Dec 28 – Jan 1 as Remote/WFH → Viewing Mon Jan 4');
+    }
+
+    function resetToSnapshot() {
+      explicitStatuses = buildHistoricalSnapshot();
+      futureDefault = 'O';
+      document.getElementById('assume-O-btn').classList.add('active');
+      document.getElementById('assume-R-btn').classList.remove('active');
+      setTargetDate(LAST_LOGGED_DATE);
+      showToast('Restored original Dec 11 snapshot (41 O, 9 A, 10 R)');
+    }
+
+    /* =====================================================================
+       RENDER FUNCTIONS
+       ===================================================================== */
+    function renderAll() {
+      const stats = computeStats(currentTargetDate);
+      renderSummary(stats);
+      renderCalendars(stats);
+      renderProjections(stats.end);
+    }
+
+    function renderSummary(stats) {
+      const { start, end, counts, eligible, numerator, pct, buffer } = stats;
+      const rounded = Math.round(pct);
+      const isOk = pct >= 80;
+
+      document.getElementById('window-range').textContent = `${formatShortDate(start)} to ${formatShortDate(end)}`;
+      document.getElementById('formula-text').textContent = `(${counts.O} + ${counts.B} + ${counts.A}) / ${eligible} = ${pct.toFixed(1)}%`;
+      document.getElementById('gauge-pct').textContent = `${rounded}%`;
+      document.getElementById('gauge-exact').textContent = `${pct.toFixed(1)}% exact`;
+
+      const circ = 314.159;
+      const clamped = Math.max(0, Math.min(100, pct));
+      const progress = document.getElementById('gauge-progress');
+      progress.style.strokeDashoffset = circ - (clamped / 100) * circ;
+      progress.style.stroke = pct > 83 ? '#1b5e35' : isOk ? '#d97706' : '#dc2626';
+
+      const badge = document.getElementById('status-badge');
+      const modelLabel = document.getElementById('model-label');
+      if (isOk) {
+        badge.textContent = 'Greater Than Or Equal To Model';
+        badge.className = 'status-badge badge-ok';
+        modelLabel.textContent = 'Compliant (≥ 80% Hybrid)';
+        modelLabel.style.color = 'var(--ok-color)';
+      } else {
+        badge.textContent = 'Below Model';
+        badge.className = 'status-badge badge-bad';
+        modelLabel.textContent = 'Below 80% Threshold';
+        modelLabel.style.color = 'var(--bad-color)';
+      }
+
+      const bufBox = document.getElementById('buffer-box');
+      const bufText = document.getElementById('buffer-text');
+      if (buffer > 0) {
+        bufBox.className = 'buffer-box badge-ok';
+        bufText.textContent = `You can take ${buffer} more WFH day${buffer === 1 ? '' : 's'}`;
+      } else if (buffer === 0) {
+        bufBox.className = 'buffer-box badge-warn';
+        bufText.textContent = '0 buffer left (right at 80%)';
+      } else {
+        const deficit = Math.abs(buffer);
+        bufBox.className = 'buffer-box badge-bad';
+        bufText.textContent = `Need ${deficit} more Office/Away day${deficit === 1 ? '' : 's'}`;
+      }
+
+      ['O', 'B', 'A', 'E', 'R'].forEach((k) => {
+        document.getElementById(`count-${k}`).textContent = counts[k];
+        document.getElementById(`bar-${k}`).style.height = `${Math.min(100, (counts[k] / 60) * 100)}%`;
+      });
+      document.getElementById('count-elig').textContent = eligible;
+      document.getElementById('bar-elig').style.height = `${Math.min(100, (eligible / 60) * 100)}%`;
+    }
+
+    function renderCalendars(stats) {
+      const container = document.getElementById('calendars-grid');
+      container.innerHTML = '';
+      const windowSet = new Set(stats.windowDates);
+      const dowLabels = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+
+      MONTH_DEFS.forEach(({ year, month, name }) => {
+        const card = document.createElement('div');
+        card.className = 'month-card';
+
+        const title = document.createElement('div');
+        title.className = 'month-title';
+        title.textContent = name;
+        card.appendChild(title);
+
+        const dowRow = document.createElement('div');
+        dowRow.className = 'dow-row';
+        dowLabels.forEach((lbl) => {
+          const el = document.createElement('div');
+          el.className = 'dow-cell';
+          el.textContent = lbl;
+          dowRow.appendChild(el);
+        });
+        card.appendChild(dowRow);
+
+        const grid = document.createElement('div');
+        grid.className = 'days-grid';
+
+        const firstDay = new Date(year, month, 1).getDay();
+        const totalDays = new Date(year, month + 1, 0).getDate();
+
+        for (let i = 0; i < firstDay; i++) {
+          const empty = document.createElement('div');
+          empty.style.height = '31px';
+          grid.appendChild(empty);
+        }
+
+        for (let d = 1; d <= totalDays; d++) {
+          const dt = new Date(year, month, d);
+          const iso = toISO(dt);
+          const btn = document.createElement('button');
+          btn.type = 'button';
+
+          if (!isWeekday(dt)) {
+            btn.className = 'day-cell weekend-cell';
+            btn.textContent = d;
+            btn.disabled = true;
+          } else {
+            const status = getStatusForDate(iso);
+            const inWindow = windowSet.has(iso);
+            const isTarget = iso === stats.end;
+            const isUneditedFuture = iso > LAST_LOGGED_DATE && !Object.prototype.hasOwnProperty.call(explicitStatuses, iso);
+
+            btn.className = `day-cell status-${status} ${inWindow ? 'in-window' : 'outside-window'} ${isTarget ? 'target-ring' : ''} ${isUneditedFuture ? 'future-default-dot' : ''}`;
+            btn.textContent = d;
+            btn.title = `${formatShortDate(iso)}: ${STATUS_LABELS[status]}${isUneditedFuture ? ' (Future default)' : ''}`;
+            btn.addEventListener('click', () => handleDayClick(iso));
+          }
+          grid.appendChild(btn);
+        }
+
+        card.appendChild(grid);
+        container.appendChild(card);
+      });
+    }
+
+    function renderProjections(activeEndISO) {
+      const list = document.getElementById('projections-list');
+      list.innerHTML = '';
+
+      // Baseline for Mon Dec 21 delta is the last logged snapshot (Dec 11, 2026)
+      let prevPct = computeStats(LAST_LOGGED_DATE).pct;
+
+      PROJECTION_WEEKS.forEach((wk) => {
+        const wkStats = computeStats(wk.friday);
+        const pct = wkStats.pct;
+        const delta = pct - prevPct;
+        prevPct = pct;
+
+        // Color coding: Green (>83%), Amber (80%-83%), Red (<80%)
+        let colorCls = 'color-ok';
+        let fillCls = 'fill-ok';
+        if (pct < 80) {
+          colorCls = 'color-bad';
+          fillCls = 'fill-bad';
+        } else if (pct <= 83) {
+          colorCls = 'color-warn';
+          fillCls = 'fill-warn';
+        }
+
+        let deltaCls = 'delta-flat';
+        let deltaStr = '0.0%';
+        if (delta > 0.05) {
+          deltaCls = 'delta-up';
+          deltaStr = `+${delta.toFixed(1)}%`;
+        } else if (delta < -0.05) {
+          deltaCls = 'delta-down';
+          deltaStr = `${delta.toFixed(1)}%`;
+        }
+
+        const isActive = activeEndISO === wk.friday;
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.className = `proj-row ${isActive ? 'active-week' : ''}`;
+        row.addEventListener('click', () => setTargetDate(wk.friday));
+
+        row.innerHTML = `
+          <div class="proj-top">
+            <div>
+              <span class="proj-week-label">${wk.label}</span>
+              <span class="proj-week-dates">· ${wk.windowEndLabel}</span>
+            </div>
+            <span class="proj-pct ${colorCls}">${pct.toFixed(1)}%</span>
+          </div>
+          <div class="proj-mid">
+            <span>${wkStats.numerator} / ${wkStats.eligible} eligible</span>
+            <span class="delta-pill ${deltaCls}">${deltaStr}</span>
+          </div>
+          <div class="h-bar-track">
+            <div class="h-bar-fill ${fillCls}" style="width: ${Math.max(0, Math.min(100, pct))}%"></div>
+            <div class="threshold-marker" title="80% minimum threshold"></div>
+          </div>
+        `;
+        list.appendChild(row);
+      });
+    }
+
+    /* =====================================================================
+       EVENT LISTENERS & INITIALIZATION
+       ===================================================================== */
+    document.getElementById('target-date-input').addEventListener('change', (e) => {
+      if (e.target.value) {
+        currentTargetDate = e.target.value;
+        renderAll();
+      }
+    });
+
+    document.querySelectorAll('#brush-toolbar .brush-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#brush-toolbar .brush-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        activeBrush = btn.dataset.brush;
+      });
+    });
+
+    // Initial render
+    renderAll();
+  </script>
+</body>
+</html>
